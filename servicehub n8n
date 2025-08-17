@@ -1,0 +1,322 @@
+{
+  "name": "App Workflow Bundle",
+  "nodes": [],
+  "connections": {},
+  "active": false,
+  "settings": {},
+  "tags": [],
+  "__type": "workflowCollection",
+  "workflows": [
+    {
+      "name": "Booking Notification",
+      "nodes": [
+        {
+          "parameters": {
+            "path": "supabase-booking",
+            "options": {}
+          },
+          "id": "1",
+          "name": "Webhook (Booking Trigger)",
+          "type": "n8n-nodes-base.webhook",
+          "typeVersion": 1,
+          "position": [250, 300],
+          "webhookId": "supabase-booking"
+        },
+        {
+          "parameters": {
+            "url": "https://YOUR_SUPABASE_URL/rest/v1/bookings",
+            "options": {},
+            "queryParametersUi": {
+              "parameter": [
+                { "name": "id", "value": "={{$json[\"id\"]}}" }
+              ]
+            }
+          },
+          "id": "2",
+          "name": "Fetch Booking",
+          "type": "n8n-nodes-base.httpRequest",
+          "typeVersion": 1,
+          "position": [500, 300]
+        },
+        {
+          "parameters": {
+            "fromEmail": "noreply@yourapp.com",
+            "toEmail": "={{$json[\"provider_email\"]}}",
+            "subject": "New Booking Assigned",
+            "text": "You have a new booking from {{$json[\"customer_name\"]}}"
+          },
+          "id": "3",
+          "name": "Email Provider",
+          "type": "n8n-nodes-base.emailSend",
+          "typeVersion": 1,
+          "position": [750, 200]
+        },
+        {
+          "parameters": {
+            "from": "+123456789",
+            "to": "={{$json[\"provider_phone\"]}}",
+            "message": "New booking from {{$json[\"customer_name\"]}}"
+          },
+          "id": "4",
+          "name": "SMS Provider",
+          "type": "n8n-nodes-base.twilio",
+          "typeVersion": 1,
+          "position": [750, 400]
+        }
+      ],
+      "connections": {
+        "Webhook (Booking Trigger)": {
+          "main": [[{ "node": "Fetch Booking", "type": "main", "index": 0 }]]
+        },
+        "Fetch Booking": {
+          "main": [
+            { "node": "Email Provider", "type": "main", "index": 0 },
+            { "node": "SMS Provider", "type": "main", "index": 0 }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Payment Confirmation",
+      "nodes": [
+        {
+          "parameters": {
+            "path": "supabase-payment",
+            "options": {}
+          },
+          "id": "1",
+          "name": "Webhook (Payment Trigger)",
+          "type": "n8n-nodes-base.webhook",
+          "typeVersion": 1,
+          "position": [250, 300]
+        },
+        {
+          "parameters": {
+            "url": "https://api.mpesa.com/verify",
+            "method": "POST",
+            "bodyParametersUi": {
+              "parameter": [
+                { "name": "transactionId", "value": "={{$json[\"transaction_id\"]}}" }
+              ]
+            }
+          },
+          "id": "2",
+          "name": "Verify Mpesa",
+          "type": "n8n-nodes-base.httpRequest",
+          "typeVersion": 1,
+          "position": [500, 200]
+        },
+        {
+          "parameters": {
+            "resource": "row",
+            "operation": "update",
+            "table": "payments",
+            "updateKey": "id",
+            "updateKeyValue": "={{$json[\"id\"]}}",
+            "fieldsUi": {
+              "fieldValues": [
+                { "fieldName": "status", "fieldValue": "paid" }
+              ]
+            }
+          },
+          "id": "3",
+          "name": "Update Payment Record",
+          "type": "n8n-nodes-base.supabase",
+          "typeVersion": 1,
+          "position": [500, 400],
+          "credentials": { "supabaseApi": "YOUR_SUPABASE_CREDENTIAL" }
+        },
+        {
+          "parameters": {
+            "fromEmail": "noreply@yourapp.com",
+            "toEmail": "={{$json[\"customer_email\"]}}",
+            "subject": "Payment Confirmed",
+            "text": "Your payment was successfully received."
+          },
+          "id": "4",
+          "name": "Email Receipt",
+          "type": "n8n-nodes-base.emailSend",
+          "typeVersion": 1,
+          "position": [750, 300]
+        }
+      ],
+      "connections": {
+        "Webhook (Payment Trigger)": {
+          "main": [
+            { "node": "Verify Mpesa", "type": "main", "index": 0 },
+            { "node": "Update Payment Record", "type": "main", "index": 0 }
+          ]
+        },
+        "Update Payment Record": {
+          "main": [[{ "node": "Email Receipt", "type": "main", "index": 0 }]]
+        }
+      }
+    },
+    {
+      "name": "Fraud Detection",
+      "nodes": [
+        {
+          "parameters": {
+            "path": "supabase-fraud",
+            "options": {}
+          },
+          "id": "1",
+          "name": "Webhook (Fraud Flag Trigger)",
+          "type": "n8n-nodes-base.webhook",
+          "typeVersion": 1,
+          "position": [250, 300]
+        },
+        {
+          "parameters": {
+            "conditions": {
+              "boolean": [],
+              "string": [
+                { "value1": "={{$json[\"severity\"]}}", "operation": "equal", "value2": "critical" }
+              ]
+            }
+          },
+          "id": "2",
+          "name": "If Critical",
+          "type": "n8n-nodes-base.if",
+          "typeVersion": 1,
+          "position": [500, 300]
+        },
+        {
+          "parameters": {
+            "channel": "#fraud-alerts",
+            "text": "Critical Fraud Alert: {{$json[\"details\"]}}"
+          },
+          "id": "3",
+          "name": "Slack Alert",
+          "type": "n8n-nodes-base.slack",
+          "typeVersion": 1,
+          "position": [750, 200]
+        },
+        {
+          "parameters": {
+            "fromEmail": "noreply@yourapp.com",
+            "toEmail": "admin@yourapp.com",
+            "subject": "Fraud Warning",
+            "text": "Fraud flag raised: {{$json[\"details\"]}}"
+          },
+          "id": "4",
+          "name": "Email Admin",
+          "type": "n8n-nodes-base.emailSend",
+          "typeVersion": 1,
+          "position": [750, 400]
+        }
+      ],
+      "connections": {
+        "Webhook (Fraud Flag Trigger)": {
+          "main": [[{ "node": "If Critical", "type": "main", "index": 0 }]]
+        },
+        "If Critical": {
+          "main": [
+            { "node": "Slack Alert", "type": "main", "index": 0 },
+            { "node": "Email Admin", "type": "main", "index": 1 }
+          ]
+        }
+      }
+    },
+    {
+      "name": "Dispute Resolution",
+      "nodes": [
+        {
+          "parameters": {
+            "path": "supabase-dispute",
+            "options": {}
+          },
+          "id": "1",
+          "name": "Webhook (Dispute Trigger)",
+          "type": "n8n-nodes-base.webhook",
+          "typeVersion": 1,
+          "position": [250, 300]
+        },
+        {
+          "parameters": {
+            "url": "https://YOUR_SUPABASE_URL/rest/v1/disputes",
+            "options": {},
+            "queryParametersUi": {
+              "parameter": [
+                { "name": "id", "value": "={{$json[\"id\"]}}" }
+              ]
+            }
+          },
+          "id": "2",
+          "name": "Fetch Dispute",
+          "type": "n8n-nodes-base.httpRequest",
+          "typeVersion": 1,
+          "position": [500, 300]
+        },
+        {
+          "parameters": {
+            "conditions": {
+              "string": [
+                { "value1": "={{$json[\"type\"]}}", "operation": "equal", "value2": "refund" }
+              ]
+            }
+          },
+          "id": "3",
+          "name": "If Refund",
+          "type": "n8n-nodes-base.if",
+          "typeVersion": 1,
+          "position": [750, 300]
+        },
+        {
+          "parameters": {
+            "fromEmail": "noreply@yourapp.com",
+            "toEmail": "admin@yourapp.com",
+            "subject": "New Dispute Assigned",
+            "text": "Dispute {{$json[\"id\"]}} requires admin action."
+          },
+          "id": "4",
+          "name": "Assign Admin",
+          "type": "n8n-nodes-base.emailSend",
+          "typeVersion": 1,
+          "position": [1000, 200]
+        },
+        {
+          "parameters": {
+            "fromEmail": "noreply@yourapp.com",
+            "toEmail": "={{$json[\"customer_email\"]}}",
+            "subject": "Your dispute is being reviewed",
+            "text": "We have received your dispute and assigned it to an admin."
+          },
+          "id": "5",
+          "name": "Notify Customer",
+          "type": "n8n-nodes-base.emailSend",
+          "typeVersion": 1,
+          "position": [1000, 300]
+        },
+        {
+          "parameters": {
+            "fromEmail": "noreply@yourapp.com",
+            "toEmail": "={{$json[\"provider_email\"]}}",
+            "subject": "A dispute has been raised",
+            "text": "Customer dispute requires your response."
+          },
+          "id": "6",
+          "name": "Notify Provider",
+          "type": "n8n-nodes-base.emailSend",
+          "typeVersion": 1,
+          "position": [1000, 400]
+        }
+      ],
+      "connections": {
+        "Webhook (Dispute Trigger)": {
+          "main": [[{ "node": "Fetch Dispute", "type": "main", "index": 0 }]]
+        },
+        "Fetch Dispute": {
+          "main": [[{ "node": "If Refund", "type": "main", "index": 0 }]]
+        },
+        "If Refund": {
+          "main": [
+            { "node": "Assign Admin", "type": "main", "index": 0 },
+            { "node": "Notify Customer", "type": "main", "index": 0 },
+            { "node": "Notify Provider", "type": "main", "index": 0 }
+          ]
+        }
+      }
+    }
+  ]
+}
